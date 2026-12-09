@@ -58,6 +58,11 @@ def generate_launch_description():
         executable="detector_comandos_de_voz"
     )
 
+    menu = Node(
+        package="lisa_pkg",
+        executable="menu"
+    )
+
     modo_gestos = Node(
         package="lisa_pkg",
         executable="modo_gestos"
@@ -100,6 +105,7 @@ def generate_launch_description():
     ld.add_action(detector_gestos)
     ld.add_action(detector_comandos_de_voz)
     ld.add_action(detector_pose)
+    ld.add_action(menu)
     ld.add_action(modo_gestos)
     ld.add_action(modo_desenho)
     ld.add_action(modo_tropelo)

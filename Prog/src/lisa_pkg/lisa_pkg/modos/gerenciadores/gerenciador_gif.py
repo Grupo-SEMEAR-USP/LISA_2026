@@ -32,7 +32,8 @@ class GerenciadorGif:
         gif_desejado: str,
         callback: Callable[[], None] | None = None,
         intervalo: float = 0.5,
-        timeout: float = 20.0
+        timeout: float = 20.0,
+        on_inicio: Callable[[], None] | None = None
     ):
         """
         Solicita um GIF e aguarda sua finalização.
@@ -66,6 +67,7 @@ class GerenciadorGif:
             "id": request_id,
             "gif": gif_desejado,
             "callback": callback,
+            "on_inicio": on_inicio,
             "intervalo": intervalo,
             "aguardando_finalizacao": False
         }
@@ -173,6 +175,9 @@ class GerenciadorGif:
         # O serviço aceitou a solicitação.
         # Agora aguardamos o tópico informar que o GIF terminou.
         pending["aguardando_finalizacao"] = True
+
+        if pending["on_inicio"] is not None:
+            pending["on_inicio"]()
 
         self.node.get_logger().info(
             f"GIF '{pending['gif']}' iniciado. "

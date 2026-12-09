@@ -1,8 +1,6 @@
 #!/usr/bin/env python3
 
 from std_msgs.msg import String
-from lisa_interfaces.srv import ControleEstados, ControleTela
-from lisa_pkg.controle.qos_estado_atual import qos_estado
 
 import rclpy
 from rclpy.node import Node
@@ -82,10 +80,7 @@ class DetectorComandosDeVoz(Node):
        
         # CONTROLE DE ESTADO
         self.estado_atual_lisa = None
-        self.acordado = False
         self.ativo = True
-        self.last_command = time.time()
-        self.inactivity_timeout = 5 * 60  # após 5 minutos de inatividade, entra no modo soneca
         
         # CONTROLE DO ÁUDIO
         self.parec_process_ = None
@@ -102,25 +97,11 @@ class DetectorComandosDeVoz(Node):
         # Evento usado para parar a thread de áudio.
         self.stop_audio_event_ = threading.Event()
 
-
-        # SERVIÇO DE CONTROLE DE ESTADOS
-        self.controle_estados_client_ = self.create_client(ControleEstados, "/controle/mudar_estado_service")
-
-        while not self.controle_estados_client_.wait_for_service(timeout_sec=1.0):
-            self.get_logger().info("Esperando serviço /controle/mudar_estado_service...")
-
-        self.controle_estados_request_ = ControleEstados.Request()
-
-        # SERVIÇO DE CONTROLE DA TELA
-        self.tela_client_ = self.create_client(ControleTela, "/controle/controle_tela_service")
-
-        while not self.tela_client_.wait_for_service(timeout_sec=1.0):
-            self.get_logger().info("Esperando serviço /controle/controle_tela_service...")
-
-        self.tela_request_ = ControleTela.Request()
-
         # TÓPICO DO ESTADO ATUAL
         self.estado_atual_subscription_ = self.create_subscription(String, "/controle/estado_atual", self.estado_atual_sub_callback, qos_estado)
+
+        # PUBLICADOR DE COMANDOS DE VOZ
+        self.comando_voz_publisher_ = self.create_publisher(String, "/visao/comando_voz",10)
 
         # MODELO VOSK
         self.model_path_ = os.path.join(get_package_share_directory("lisa_pkg"), "models", "vosk-model-small-pt-0.3")
@@ -166,17 +147,8 @@ class DetectorComandosDeVoz(Node):
 
     # DETECÇÃO DE COMANDOS
     def detect_voice_commands(self):
-        # Verifica se a LISA está acordada há muito tempo sem receber comandos.
-        if (self.estado_atual_lisa == "MENU" and self.acordado and (time.time() - self.last_command >= self.inactivity_timeout)):
-            self.get_logger().info("Tempo de inatividade excedido. LISA entrando em modo soneca.")
-            self.acordado = False
-            request = ControleEstados.Request()
-            request.estado_desejado = "MODO_SONECA"
-            self.controle_estados_client_.call_async(request)
-
         # Verifica se o microfone padrão mudou.
         self.check_default_source()
-
         # Se não estiver em estado que aceita comandos,não processa áudio.
         if not self.ativo:
             return
@@ -203,40 +175,30 @@ class DetectorComandosDeVoz(Node):
                 # PROCURA PELO COMANDO
                 for key, command in self.commands_map_.items():
                     key_normalized = unidecode(key.lower())
+
                     if key_normalized not in processed_text:
                         continue
 
                     # PALAVRA DE ATIVAÇÃO
                     if command == "WAKE":
-                        # Se estiver dormindo, acorda a LISA
-                        if (self.estado_atual_lisa == "MODO_SONECA"):
-                            self.get_logger().info("Comando de despertar recebido.")
-                            request = ControleEstados.Request()
-                            request.estado_desejado = "MENU"
-                            self.controle_estados_client_.call_async(request)
-                            self.send_tela_request("wake_up")
-                            self.acordado = True
-                            self.last_command = time.time()
-
-                        # Se estiver no MENU, sempre reproduz o GIF happy.
-                        elif self.estado_atual_lisa == "MENU":
-                            self.get_logger().info("Wake word recebida no MENU.")
-                            self.send_tela_request("happy")
-                            self.acordado = True
-                            self.last_command = time.time()
+                        if self.estado_atual_lisa in ["MENU", "MODO_SONECA"]:
+                            self.get_logger().info("Wake word reconhecida.")
+                            self.publicar_comando("WAKE")
                         break
 
                     # COMANDO DE MODO
-                    elif self.acordado and self.estado_atual_lisa == "MENU":
-                        self.get_logger().info(f"Comando recebido: {command}!")
-                        self.controle_estados_request_.estado_desejado = (command)
-                        self.controle_estados_client_.call_async(self.controle_estados_request_)
-                        self.last_command = time.time()
+                    elif self.estado_atual_lisa == "MENU":
+                        self.publicar_comando(command)
                         break
 
             except Exception as e:
                 self.get_logger().error(f"Erro durante reconhecimento de voz: {e}")
 
+    def publicar_comando(self, comando):
+        msg = String()
+        msg.data = comando
+        self.comando_voz_publisher_.publish(msg)
+        self.get_logger().info(f"Comando de voz publicado: {comando}")
 
     # MICROFONE PADRÃO
     def get_default_source(self):
@@ -462,11 +424,6 @@ class DetectorComandosDeVoz(Node):
     # CALLBACK DO ESTADO ATUAL
     def estado_atual_sub_callback(self, msg):
         self.estado_atual_lisa = msg.data
-
-        # Fora do MENU, a LISA não está aguardando comandos.
-        if self.estado_atual_lisa != "MENU":
-            self.acordado = False
-            
         # Microfone ativo somente no MENU ou SONECA
         if self.estado_atual_lisa in ["MENU", "MODO_SONECA"]:
             if not self.ativo:
@@ -482,13 +439,6 @@ class DetectorComandosDeVoz(Node):
                 if self.rec_ is not None:
                     self.rec_.Reset()
                 self.get_logger().info("Microfone desativado.")
-
-
-    # CONTROLE DA TELA
-    def send_tela_request(self, gif_desejado):
-        self.get_logger().info(f"Enviando requisição '{gif_desejado}' ao controle de tela.")
-        self.tela_request_.gif_desejado = gif_desejado
-        return self.tela_client_.call_async(self.tela_request_)
 
 
     # ENCERRAMENTO
