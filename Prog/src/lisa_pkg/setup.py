@@ -43,7 +43,7 @@ setup(
             "detector_gestos = lisa_pkg.visao.detector_gestos:main",
             "detector_comandos_de_voz = lisa_pkg.visao.detector_comandos_de_voz:main",
             "detector_pose = lisa_pkg.visao.detector_pose:main",
-            "menu = lisa_pkg.modos.menu:main",
+            "menu = lisa_pkg.modos.modo_menu:main",
             "modo_desenho = lisa_pkg.modos.modo_desenho:main",
             "modo_gestos = lisa_pkg.modos.modo_gestos:main",
             "modo_tropelo = lisa_pkg.modos.modo_tropelo:main",
