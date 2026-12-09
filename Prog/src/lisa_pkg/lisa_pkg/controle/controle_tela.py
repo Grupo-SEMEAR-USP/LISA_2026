@@ -16,7 +16,7 @@ Serviço de controle de tela da LISA
 
 Mantém a tela da LISA ligada rodando o gif standard.gif em loop.
 Pode ser requisitado para rodar outro gif (uma vez por requisição).
-Só pode atender uma requisição a cada 5 segundos, pois isso evita de tocar um gif enquanto outro já está sendo executado.
+Só pode atender uma requisição a cada 3 segundos, pois isso evita de tocar um gif enquanto outro já está sendo executado.
 Publica no tópico /controle/gif_finalizado o último gif que teve sua reprodução finalizada, para que os outros nós tenham 
 conhecimento se o gif que eles solicitaram já finalizou.
 
@@ -70,6 +70,10 @@ class ControleTelaNode(Node):
         # INTERROMPE O GIF EM LOOP
         elif gif_desejado == "stop_loop":
             response.sucesso = self.stop_gif_endless_loop()
+            return response
+        # INTERROMPE O GIF ATUAL DE EXECUÇÃO ÚNICA
+        elif gif_desejado == "stop_once":
+            response.sucesso = self.stop_gif_once()
             return response
         # GIFS DE EXECUÇÃO ÚNICA
         if not self.can_play_gif():
@@ -125,7 +129,26 @@ class ControleTelaNode(Node):
 
         return True
 
-    
+
+    def stop_gif_once(self):
+        if self.request_gif_process_ is None:
+            return True
+        process = self.request_gif_process_
+        try:
+            if process.poll() is None:
+                process.terminate()
+                try:
+                    process.wait(timeout=1.0)
+                except subprocess.TimeoutExpired:
+                    process.kill()
+                    process.wait()
+            self.get_logger().info("GIF de execução única interrompido.")
+            return True
+        except Exception as e:
+            self.get_logger().error(f"Erro ao interromper GIF: {e}")
+            return False
+
+
     def play_gif_endless_loop(self, gif_name):
         if self.loop_gif_process_ is not None:
             if self.loop_gif_process_.poll() is None:

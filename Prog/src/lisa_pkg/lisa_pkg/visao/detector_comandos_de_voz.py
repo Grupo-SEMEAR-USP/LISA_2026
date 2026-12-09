@@ -19,23 +19,14 @@ import time
 '''
 Detector de comandos de voz com Vosk. 
 
-Só detecta comandos específicos, porém é muito mais leve que o speech-to-text com whisper.
-É o nó principal de controle do estado da LISA, enviando requisições de mudança de estado para o controle_estados de acordo com o comando detectado.
 Usa o microfone padrão do sistema para detectar comandos de voz.
-Esse código está uns 80% vibe codado atualmente, pois a lógica para pegar o microfone padrão do sistema é bem louca :(
+Só detecta comandos específicos, porém é muito mais leve que o speech-to-text com whisper.
 
     Tópico inscrito: /controle/estado_atual
         - Tipo da mensagem: std_msgs/msg/String 
 
-    Cliente no serviço: /controle/mudar_estado_service
-        - Tipo da mensagem: lisa_interfaces/srv/ControleEstados
-            - request: string estado_desejado 
-            - response: bool sucesso
-
-    Cliente no serviço: /controle/controle_tela_service
-        - Tipo da mensagem: lisa_interfaces/srv/ControleTela
-            - request: string gif_desejado 
-            - response: bool sucesso
+    Tópico publicado: /visao/comando_voz
+        - Tipo da mensagem: std_msgs/msg/String 
 
 '''
 
