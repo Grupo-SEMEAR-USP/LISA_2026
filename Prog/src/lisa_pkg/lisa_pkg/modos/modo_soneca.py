@@ -83,7 +83,7 @@ class ModoSonecaNode(ModoBaseNode):
                 self.loop_solicitado = False
 
                 if self.acordando:
-                    self.send_controle_estados_request("MENU")
+                    self.parar_loop_sono()
 
                 return
 
@@ -95,7 +95,7 @@ class ModoSonecaNode(ModoBaseNode):
             self.loop_solicitado = False
 
             if self.acordando:
-                self.send_controle_estados_request("MENU")
+                self.parar_loop_sono()
 
             return
 

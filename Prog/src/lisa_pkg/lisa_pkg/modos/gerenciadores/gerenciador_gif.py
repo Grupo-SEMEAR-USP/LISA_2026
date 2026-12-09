@@ -57,6 +57,9 @@ class GerenciadorGif:
         if callback is not None and not callable(callback):
             raise TypeError("callback deve ser uma função chamável.")
 
+        if on_inicio is not None and not callable(on_inicio):
+            raise TypeError("on_inicio deve ser uma função chamável.")
+
         # Cancela uma solicitação anterior, caso exista.
         self.cancelar()
 

@@ -80,7 +80,6 @@ class ModoDesenhoNode(ModoBaseNode):
 
         # Comandos do modo desenho
         if gesture == "four" and self.last_gesture != "four":
-            self.desativar()
             self.send_controle_estados_request("MENU")
             return
 
