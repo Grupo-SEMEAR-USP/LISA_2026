@@ -58,7 +58,8 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
     ros-jazzy-geometry-msgs \
     ros-jazzy-sensor-msgs \
     ros-jazzy-std-msgs \
-    ros-jazzy-micro-ros-msgs
+    ros-jazzy-micro-ros-msgs \
+    x11-xserver-utils
 
 # ============================================================
 # Dependências Python

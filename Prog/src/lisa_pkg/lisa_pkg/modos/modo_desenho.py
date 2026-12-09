@@ -11,6 +11,8 @@ from geometry_msgs.msg import Point32, Polygon
 
 import cv2
 import numpy as np
+import subprocess
+import re
 
 '''
 Modo Desenho
@@ -34,8 +36,9 @@ class ModoDesenhoNode(ModoBaseNode):
     def __init__(self):
         super().__init__("modo_desenho", gif_inicializacao="desenho")
 
-        self.declare_parameter("display_width", 800)
-        self.declare_parameter("display_height", 480)
+        # Valor 0 indica detecção automática da resolução da tela.
+        self.declare_parameter("display_width", 0)
+        self.declare_parameter("display_height", 0)
 
         self.display_width = self.get_parameter("display_width").value
         self.display_height = self.get_parameter("display_height").value
@@ -63,8 +66,6 @@ class ModoDesenhoNode(ModoBaseNode):
         self.pronto_para_desenhar = False
         self.janela_criada = False
 
-        # Variáveis para forçar nomes únicos de janela
-        self.window_counter = 0
         self.window_name = "Desenho"
 
         timer_period = 1/30 # 30 Hz
@@ -120,6 +121,21 @@ class ModoDesenhoNode(ModoBaseNode):
 
         self.previous_point = None
 
+
+    def detectar_resolucao_tela(self):
+        try:
+            resultado = subprocess.run(["xrandr", "--current"],capture_output=True,text=True,check=True)
+            # Obtém a resolução atual do display.
+            resolucao = re.search(r"current\s+(\d+)\s+x\s+(\d+)",resultado.stdout)
+            if resolucao is None:
+                raise RuntimeError("Resolução do display não encontrada.")
+            largura = int(resolucao.group(1))
+            altura = int(resolucao.group(2))
+            return largura, altura
+
+        except Exception as e:
+            self.get_logger().error(f"Erro ao detectar resolução da tela: {e}")
+            return 0, 0
 
     def frame_sub_cb(self, msg):
         try:
@@ -232,32 +248,70 @@ class ModoDesenhoNode(ModoBaseNode):
         self.current_color = 0
         self.current_pointer = None
 
-        cv2.destroyAllWindows()
-        cv2.waitKey(50)
+        # Garante que não exista uma janela antiga.
+        if self.janela_criada:
+            cv2.destroyWindow(self.window_name)
+            self.janela_criada = False
+            cv2.waitKey(100)
 
-        # Cria uma janela com nome único a cada ativação.
-        self.window_counter += 1
-        self.window_name = f"Desenho_{self.window_counter}"
+        # Detecta a resolução real do display.
+        largura_detectada, altura_detectada = self.detectar_resolucao_tela()
+        if self.display_width <= 0:
+            self.display_width = largura_detectada
+        if self.display_height <= 0:
+            self.display_height = altura_detectada
 
+        # Fallback caso não seja possível detectar a resolução.
+        if self.display_width <= 0 or self.display_height <= 0:
+            if self.current_frame is not None:
+                altura, largura = self.current_frame.shape[:2]
+                if self.display_width <= 0:
+                    self.display_width = largura
+                if self.display_height <= 0:
+                    self.display_height = altura
+        if self.display_width <= 0 or self.display_height <= 0:
+            self.get_logger().error("Não foi possível determinar a resolução da tela.")
+            return
+
+        self.get_logger().info(f"Resolução do desenho: {self.display_width}x{self.display_height}")
+
+        # Prepara o primeiro frame na resolução correta.
+        if self.current_frame is not None:
+            frame_inicial = cv2.resize(self.current_frame,(self.display_width, self.display_height))
+        else:
+            frame_inicial = np.zeros((self.display_height, self.display_width, 3),dtype=np.uint8)
+
+        # Cria a janela.
         cv2.namedWindow(self.window_name, cv2.WINDOW_NORMAL)
         self.janela_criada = True
 
-        if self.current_frame is not None:
-            frame_inicial = cv2.resize(
-                self.current_frame,
-                (1920, 1080)
-            )
-            cv2.imshow(self.window_name, frame_inicial)
+        # Exibe a imagem.
+        cv2.imshow(self.window_name, frame_inicial)
+        cv2.waitKey(100)
 
-        cv2.waitKey(50)
-
+        # Solicita fullscreen.
         cv2.setWindowProperty(
             self.window_name,
             cv2.WND_PROP_FULLSCREEN,
             cv2.WINDOW_FULLSCREEN
         )
 
-        # Libera o processamento somente após preparar a janela.
+        # Dá tempo para o Qt e o gerenciador de janelas processarem.
+        cv2.waitKey(200)
+
+        # Confirma se o fullscreen foi aplicado.
+        fullscreen = cv2.getWindowProperty(self.window_name,cv2.WND_PROP_FULLSCREEN)
+
+        if fullscreen != cv2.WINDOW_FULLSCREEN:
+            self.get_logger().warning("Fullscreen não foi aplicado na primeira tentativa. Tentando novamente.")
+            
+            cv2.setWindowProperty(
+                self.window_name,
+                cv2.WND_PROP_FULLSCREEN,
+                cv2.WINDOW_FULLSCREEN
+            )
+            cv2.waitKey(200)
+
         self.pronto_para_desenhar = True
 
 
@@ -267,7 +321,7 @@ class ModoDesenhoNode(ModoBaseNode):
         if self.janela_criada:
             try:
                 cv2.destroyWindow(self.window_name)
-                cv2.waitKey(1)
+                cv2.waitKey(100)
             except Exception as e:
                 self.get_logger().error(
                     f"Erro ao fechar janela: {e}"
